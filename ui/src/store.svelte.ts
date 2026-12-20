@@ -2,12 +2,14 @@ import { api, connect, disconnect, configValue, route, ApiError } from "./api";
 import { equal, fieldPath, reconcile, type Data, type Window } from "./core";
 
 export const pages = [
+  ["use", "Quick setup"],
+  ["providers", "Providers"],
+  ["routes", "Routing"],
+  ["models", "Model settings"],
+  ["settings", "Settings"],
   ["overview", "Overview"],
-  ["use", "Use with tools"],
   ["accounts", "Accounts"],
-  ["providers", "Provider keys"],
   ["keys", "Client keys"],
-  ["models", "Models"],
   ["payload", "Payload rules"],
   ["", ""],
   ["usage", "Usage"],
@@ -50,12 +52,13 @@ function parse(hash: string) {
   } catch {}
   const [page = "", ...rest] = h.split("/");
   const name = aliases[page] || page;
-  return { page: routes.has(name) ? name : "overview", arg: rest.join("/") };
+  return { page: routes.has(name) ? name : "use", arg: rest.join("/") };
 }
 
 class Store {
   logged = $state(false);
   theme = $state(document.documentElement.dataset.theme || "dark");
+  client = $state<(typeof clients)[number]>(readClient());
   route = $state(parse(location.hash));
   meta = $state({ version: "", commit: "", built: "" });
   /**
@@ -152,6 +155,12 @@ class Store {
     if (next.page !== this.route.page) scrollTo(0, 0);
     this.route = next;
   }
+  chooseClient(client: (typeof clients)[number]) {
+    this.client = client;
+    try {
+      localStorage.setItem("clipro-client", client);
+    } catch {}
+  }
   toggleTheme() {
     this.theme = this.theme === "dark" ? "light" : "dark";
     document.documentElement.dataset.theme = this.theme;
@@ -193,13 +202,32 @@ class Store {
    */
   async replace(path: string, before: unknown, next: unknown, unset: unknown = Array.isArray(before) ? [] : {}) {
     const url = fieldPath(path);
-    const latest = await configValue(url, unset);
-    if (!equal(latest, before)) {
-      await this.config.load(true);
-      throw new Error("This setting changed on the server. Nothing was written; the page now shows the server copy.");
+    let current = await configValue(url, unset);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (!equal(current.value, before)) {
+        await this.config.load(true);
+        throw new Error("This setting changed on the server. Nothing was written; the page now shows the server copy.");
+      }
+      try {
+        await api(url, "PUT", next, "json", { "If-Match": current.etag });
+        await this.config.load(true);
+        return;
+      } catch (e) {
+        if (!(e instanceof ApiError) || e.status !== 412 || attempt > 0) throw e;
+        current = await configValue(url, unset);
+      }
     }
-    await api(url, "PUT", next);
     await this.config.load(true);
+    throw new Error("This setting changed on the server. Nothing was written; the page now shows the server copy.");
+  }
+}
+
+export const clients = ["Codex CLI", "OpenCode"] as const;
+function readClient(): (typeof clients)[number] {
+  try {
+    return localStorage.getItem("clipro-client") === "OpenCode" ? "OpenCode" : "Codex CLI";
+  } catch {
+    return "Codex CLI";
   }
 }
 
@@ -210,7 +238,7 @@ function signInHelp(e: unknown): string {
   if (!(e instanceof ApiError)) return e instanceof Error ? e.message : String(e);
   const m = e.message;
   if (e.status === 404 || /key not set/.test(m))
-    return "The management API is off on this server. Set management.secret-key in the server's config.yaml (or start it with MANAGEMENT_PASSWORD), then restart it.";
+    return "The management API is unavailable at this address. Check the server URL and whether this server supports the dashboard API.";
   if (/remote management disabled/.test(m))
     return "This server accepts the dashboard only from its own machine. Open it there, or set management.allow-remote: true in config.yaml with a strong key.";
   if (/banned/i.test(m)) return `${m}. Too many wrong keys came from this address.`;

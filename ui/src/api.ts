@@ -40,13 +40,13 @@ export function disconnect() {
 export const endpoint = () => `${base}/v8/management`;
 export const route = (path: string) => path.split("?")[0];
 
-async function send(path: string, method: string, body?: unknown) {
-  if (!key) throw new Error("Sign in with your management key.");
+async function send(path: string, method: string, body?: unknown, extraHeaders: Record<string, string> = {}) {
   const at = revision;
-  const headers: Record<string, string> = { Authorization: `Bearer ${key}` };
+  const headers: Record<string, string> = key ? { Authorization: `Bearer ${key}` } : {};
   const yaml = path === "/config.yaml";
   if (body !== undefined && !(body instanceof FormData))
     headers["Content-Type"] = yaml ? "application/yaml" : "application/json";
+  Object.assign(headers, extraHeaders);
   let response: Response;
   try {
     response = await fetch(endpoint() + path, {
@@ -77,9 +77,12 @@ export async function api(
   method = "GET",
   body?: unknown,
   format: "json" | "text" | "blob" = "json",
+  extraHeaders: Record<string, string> = {},
+  onResponse?: (response: Response) => void,
 ): Promise<any> {
   const at = revision;
-  const response = await send(path, method, body);
+  const response = await send(path, method, body, extraHeaders);
+  onResponse?.(response);
   const ok = response.ok;
   const value = !ok
     ? await response.json().catch(() => ({}))
@@ -113,19 +116,28 @@ export const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /** Asks this proxy for its model list with a client key, as a tool would. No upstream call. */
 export async function clientModels(clientKey: string): Promise<string[]> {
-  const r = await fetch(`${base}/v1/models`, { headers: { Authorization: `Bearer ${clientKey}` }, cache: "no-store" });
+  const headers: Record<string, string> = {};
+  if (clientKey) headers.Authorization = `Bearer ${clientKey}`;
+  const r = await fetch(`${base}/v1/models`, { headers, cache: "no-store" });
   if (r.status === 401) throw new Error("The proxy rejected this key. Check that it is listed under Client keys.");
   if (!r.ok) throw new Error(`The proxy answered HTTP ${r.status}. Check Logs for the reason.`);
   return ((await r.json()).data || []).map((m: Data) => String(m.id));
 }
 
 export async function configValue(path: string, fallback: unknown) {
+  let etag = "";
+  let value: unknown;
   try {
-    return await api(path);
+    value = await api(path, "GET", undefined, "json", {}, (r) => (etag = r.headers.get("etag") || ""));
   } catch (e) {
-    if (e instanceof ApiError && e.status === 404 && e.code === "not_found") return fallback;
-    throw e;
+    if (e instanceof ApiError && e.status === 404 && e.code === "not_found") value = fallback;
+    else throw e;
   }
+  // Missing config paths return 404 without an ETag. The root read provides the disk
+  // revision used to guard creating that path.
+  if (!etag) await api("/config", "GET", undefined, "json", {}, (r) => (etag = r.headers.get("etag") || ""));
+  if (!etag) throw new Error("The server did not provide a config revision. Refresh and try again.");
+  return { value, etag };
 }
 
 export function download(blob: Blob, filename: string) {

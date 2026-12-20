@@ -35,9 +35,9 @@ cliproxy-rs is a Rust rewrite of [CLIProxyAPI](https://github.com/router-for-me/
 ## Quick start
 
 1. Run the install command at the top. It checks the release checksum, starts the proxy on `127.0.0.1`, prints the dashboard URL and opens it when it can. The port is 8317, or the next free one up to 8336 when something else has it; `~/.cliproxy-rs/keys.env` records it as `CLIPROXY_PORT`, next to your keys.
-2. Open the dashboard and sign in with `CLIPROXY_MANAGEMENT_KEY` from `keys.env`.
-3. Add a provider with a model. Open **Provider keys**, choose **OpenAI-compatible** and fill in the form: a group name, the provider's base URL, your API key and the Model, which is the model's name at the provider. Alias is optional. It is the name your tools ask for, and it is the same as the model when you leave it empty. Then press **Add group**. Base URLs for DeepSeek, GLM, Kimi and OpenRouter are listed under [API keys](#api-keys-codex-cli-and-mixed-providers).
-4. Open **Use with tools**, pick the model, choose Claude Code or Codex CLI and copy the setup. It has the address you opened the dashboard at, your client key and the selected model filled in. Claude Code gets one block for your shell, which sets the variables and starts `claude`. Codex CLI gets two blocks: one for `~/.codex/config.toml`, and one `export` line to run before `codex`. For these two tools, Copy is disabled while no model is selected.
+2. Open the dashboard. When you open it on the same machine, it connects without a management password.
+3. Under **Providers**, add the provider name, base URL, API key, and model ID. Use the same **CliPro model ID** on another provider to make a fallback. Higher fallback priority is tried first.
+4. Under **Settings**, choose **Codex CLI** or **OpenCode**. **Quick setup** lists the models served by your providers and copies the matching configuration. Local use needs no client key; the generated setup uses a local-only placeholder.
 
 <details>
 <summary>Add the provider in YAML instead</summary>
@@ -70,7 +70,7 @@ model = "deepseek"
 model_provider = "cliproxy"
 
 [model_providers.cliproxy]
-name = "cliproxy-rs"
+name = "CliPro"
 base_url = "http://127.0.0.1:8317/v1"
 env_key = "CLIPROXY_CLIENT_KEY"
 wire_api = "responses"
@@ -269,7 +269,7 @@ model = "deepseek"
 model_provider = "cliproxy"
 
 [model_providers.cliproxy]
-name = "cliproxy-rs"
+name = "CliPro"
 base_url = "http://127.0.0.1:8317/v1"
 env_key = "CLIPROXY_CLIENT_KEY"
 wire_api = "responses"
@@ -313,7 +313,7 @@ Before switching, read [MIGRATING-FROM-GO.md](https://github.com/vayungodara/cli
 
 ## Terminal UI
 
-`cliproxy -tui` manages a running server. It uses `-management-base-url`, then `management.base-url`, then `http://127.0.0.1:<port>`, and asks for the management key. `cliproxy -tui -standalone` starts the server in the same process and stops it when you quit. Standalone mode needs a loopback or wildcard `host` and no `server.tls`.
+`cliproxy -tui` manages a running server. It uses `-management-base-url`, then `management.base-url`, then `http://127.0.0.1:<port>`. Local connections need no management password; remote connections still ask for the management key. `cliproxy -tui -standalone` starts the server in the same process and stops it when you quit. Standalone mode needs a loopback or wildcard `host` and no `server.tls`.
 
 ## Upcoming features
 
@@ -351,7 +351,7 @@ Go was faster in the 0.1.0 launch build's synthetic runs. It served 1,568 non-st
 
 The dashboard is built into the binary. Model catalogs are downloaded at start and every three hours; a failed download is tried again after 30 seconds, then at doubling intervals up to 10 minutes. `--local-model` turns the downloads off.
 
-Keep `access.api-keys` set and `server.host` on `127.0.0.1` unless your other machines need access. With no client keys, the proxy serves only this computer and refuses browser requests from websites; `access.allow-open-access: true` opens it to anyone, as CLIProxyAPI is. The Management API refuses browser requests from other websites, and only wrong keys count towards its 30-minute block. Behind a local tunnel or reverse proxy, set `server.trusted-proxies`; otherwise internet clients count as local. [Running it safely](https://github.com/vayungodara/cliproxy-rs/blob/master/docs/GETTING-STARTED.md#running-it-safely) explains this. [SECURITY.md](https://github.com/vayungodara/cliproxy-rs/blob/master/SECURITY.md) covers vulnerability reports.
+Keep `server.host` on `127.0.0.1` for local use. The dashboard and proxy API accept local requests without keys when no client keys are configured. Remote management requires `management.allow-remote: true` and a management key; setting `MANAGEMENT_PASSWORD` also enables it. `access.allow-open-access: true` opens the proxy API to anyone who can reach it. Behind a local tunnel or reverse proxy, set `server.trusted-proxies` so the server can distinguish local requests from forwarded internet clients. [Running it safely](https://github.com/vayungodara/cliproxy-rs/blob/master/docs/GETTING-STARTED.md#running-it-safely) explains this. [SECURITY.md](https://github.com/vayungodara/cliproxy-rs/blob/master/SECURITY.md) covers vulnerability reports.
 
 ## Development
 

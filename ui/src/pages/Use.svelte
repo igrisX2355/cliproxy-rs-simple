@@ -2,30 +2,23 @@
   import { tick } from "svelte";
   import { store } from "../store.svelte";
   import { base, clientModels } from "../api";
-  import { readPath, mask, newKey, tools, snippet, codexKey, flag, type Lamp } from "../core";
+  import { readPath, mask, newKey, tools, snippet, clientKey, flag, type Lamp } from "../core";
   import Load from "../Load.svelte";
 
   const keys = $derived(readPath(store.config.data || {}, "access/api-keys", []) as string[]);
   let pick = $state(0),
-    tool = $state<(typeof tools)[number]>("Claude Code"),
+    tool = $derived(store.client as (typeof tools)[number]),
     models = $state<string[]>([]),
     model = $state(""),
     test = $state<{ lamp: Lamp; text: string }>({ lamp: "off", text: "" });
   const key = $derived(keys[Math.min(pick, keys.length - 1)] || "");
-  const local = /^(localhost|127\.|\[?::1\]?$)/.test(location.hostname);
-  // Cursor calls the proxy from its own servers, so a local address cannot work there.
-  const target = $derived(tool === "Cursor" && local ? "https://your-public-address" : base);
-  // The Codex config and its key go to different places, so they copy separately.
-  const blocks = (k: string) => [snippet(tool, target, k, model || "MODEL_ID"), ...(tool === "Codex CLI" ? [codexKey(k)] : [])];
-  // Claude Code and Codex CLI fail without a real model; the SDK examples show where it goes.
-  const needs = $derived(!model && (tool === "Claude Code" || tool === "Codex CLI"));
+  const local = ["localhost", "127.0.0.1", "::1"].includes(location.hostname.replace(/^\[|\]$/g, "").toLowerCase());
+  const target = $derived(base);
+  const blocks = (k: string) => [snippet(tool, target, k || "local", model || "MODEL_ID"), clientKey(k || "local")];
+  const needs = $derived(!model);
   const notes: Record<string, string> = {
-    "Claude Code": "Run these in the shell you start Claude Code from. To keep them, put the variables in the env block of ~/.claude/settings.json. Leave out the HAIKU line to keep Claude's own Haiku for small tasks. /status in Claude Code shows the address in use.",
-    "Codex CLI": "Put the first part in ~/.codex/config.toml and run the second in your shell.",
-    Cursor: "Cursor sends requests from its own servers, so the proxy needs a public HTTPS address, for example through a Cloudflare tunnel. Enter both values under Cursor Settings, Models.",
-    "OpenAI SDK": "Python. The JavaScript SDK takes the same baseURL and apiKey. Chat Completions and Responses both work.",
-    "Anthropic SDK": "Python. The address has no /v1 here: the SDK adds it.",
-    curl: "Lists the models your connected accounts can serve. A 401 answer means the key is wrong.",
+    "Codex CLI": "Put the first block in ~/.codex/config.toml. If a client key is configured, run the second block in your shell before starting codex.",
+    OpenCode: "Put the first block in opencode.json and run the second block in your shell before starting OpenCode.",
   };
 
   /** Asks this proxy for its model list with the chosen client key, as a tool would. */
@@ -45,7 +38,7 @@
     }
   }
   $effect(() => {
-    if (key) check();
+    if (key || local) check();
   });
   async function create() {
     if (!(await store.act(() => store.replace("access/api-keys", keys, [...keys, newKey()]), "Client key created."))) return;
@@ -55,25 +48,23 @@
   }
 </script>
 
-<div class="head"><h1>Use with tools</h1></div>
+<div class="head"><h1>Quick setup</h1></div>
 <p class="muted">
-  Point a coding tool or an SDK at this proxy. It speaks the OpenAI, Anthropic and Gemini APIs and answers with the accounts you
-  connected.
+  Choose a model, copy the setup for {tool}, and start using your provider chain.
 </p>
 
 <Load res={store.config} what="Client keys">
   {#snippet children()}
     <section class="section">
-      <h2>Address and key</h2>
+      <h2>Proxy address</h2>
       <dl class="facts">
         <div><dt>Proxy address</dt><dd class="mono">{base}</dd></div>
         <div><dt>OpenAI-style base URL</dt><dd class="mono">{base}/v1</dd></div>
       </dl>
       {#if local}<p class="note">
-          <span class="lamp warn"></span>This address works only on this computer. Other machines need its network address, and
-          cloud services such as Cursor need a public HTTPS address.
+          <span class="lamp ok"></span>Local requests need no client key. The generated setup uses a local placeholder accepted only from this machine.
         </p>{/if}
-      {#if keys.length}
+      {#if keys.length || local}
         {#if keys.length > 1 || models.length}<div class="form picks">
             {#if keys.length > 1}<label class="field"
                 >Client key<select bind:value={pick}>{#each keys as k, i}<option value={i}>{mask(k)}</option>{/each}</select></label
@@ -89,7 +80,7 @@
       {:else}
         <div class="state">
           <div class="row"><span class="lamp warn"></span>No client key yet</div>
-          <p>Tools need a client key, a password they send to this proxy. Create one here and manage it under Client keys.</p>
+          <p>To use this proxy from another machine, create a client key under Advanced → Client keys.</p>
           <button class="key primary" disabled={store.busy} onclick={create}
             ><svg class="i" aria-hidden="true"><use href="#i-plus" /></svg>Create a client key</button
           >
@@ -97,12 +88,10 @@
       {/if}
     </section>
 
-    {#if keys.length}
+    {#if keys.length || local}
       <section class="section">
         <h2>Set up a tool</h2>
-        <div class="seg" role="group" aria-label="Tool">
-          {#each tools as t}<button aria-pressed={tool === t} onclick={() => (tool = t)}>{t}</button>{/each}
-        </div>
+        <p class="muted">Using <strong>{tool}</strong>. Change this under <a href="#settings">Settings</a>.</p>
         <p class="muted">{notes[tool]}</p>
         {#each blocks(key) as block, i}
           <pre class="code-window" aria-label={`${tool} setup`}><div>{blocks(mask(key))[i]}</div></pre>
@@ -111,13 +100,13 @@
               class="key primary"
               disabled={needs}
               onclick={async () => {
-                if (await store.act(() => navigator.clipboard.writeText(block), "Copied, with the full key.")) flag.set("start-tool", "1");
+                if (await store.act(() => navigator.clipboard.writeText(block), key ? "Copied, with the full key." : "Copied setup.")) flag.set("start-tool", "1");
               }}><svg class="i" aria-hidden="true"><use href="#i-copy" /></svg>Copy</button
             >
             {#if i === blocks(key).length - 1}<span class="legend"
                 >{needs
                   ? "Needs a model. Add one to a provider first."
-                  : "The copy includes the full key; the page shows it shortened."}</span
+                  : key ? "The copy includes the full key; the page shows it shortened." : "No client key is needed for local use."}</span
               >{/if}
           </div>
         {/each}

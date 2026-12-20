@@ -55,7 +55,7 @@ You can also sign in from a terminal, which helps on a server without a browser:
 cliproxy --config ~/.cliproxy-rs/config.yaml --claude-login --no-browser
 ```
 
-The other sign-in flags are `--codex-login`, `--codex-device-login`, `--kimi-login`, `--meta-login`, `--xai-login` and `--devin-login`. API keys for Claude, Codex, Gemini, Vertex AI, xAI and OpenAI-compatible services go on the dashboard's Provider keys page.
+The other sign-in flags are `--codex-login`, `--codex-device-login`, `--kimi-login`, `--meta-login`, `--xai-login` and `--devin-login`. API keys for Claude, Codex, Gemini, Vertex AI, xAI and OpenAI-compatible services go on the dashboard's Providers page.
 
 Read [Accounts and provider terms](../README.md#accounts-and-provider-terms) before using a subscription. This setup is for one person using their own accounts on their own machines. Use provider-sanctioned integrations or API keys where available.
 
@@ -66,7 +66,7 @@ Read [Accounts and provider terms](../README.md#accounts-and-provider-terms) bef
   <img src="img/use-light.png" alt="The Use with tools page: the proxy address, the client key test and a ready-to-copy Claude Code setup" width="880">
 </picture>
 
-The dashboard's Use with tools page shows this server's address and your client key with copy buttons, tests the key, and lets you pick one of the models it reaches. For Claude Code, for example:
+The dashboard's Quick setup page shows this server's address and lets you pick one of the models it serves. On this machine, no client key is required. For Claude Code, for example:
 
 ```sh
 export ANTHROPIC_BASE_URL=http://127.0.0.1:8317
@@ -84,7 +84,7 @@ Leave out the last export to keep Claude's own Haiku for Claude Code's small tas
 
 - Always set `access.api-keys`. With an empty list, the proxy serves only programs on this computer and refuses browser requests from websites. A tunnel or reverse proxy on the same machine counts as another machine, so it is refused too. `access.allow-open-access: true` turns this check off, and then anyone who can reach the proxy can use your accounts. The server logs which of the two applies at start.
 - Keep `server.host` on `127.0.0.1` unless other machines need it. An empty host listens on every network interface. To use the proxy from your other machines, a private network such as Tailscale is the simplest safe option; see [MULTI-ACCOUNT.md](MULTI-ACCOUNT.md#reach-the-proxy-from-other-machines).
-- The management API is off until `management.secret-key` (or the `MANAGEMENT_PASSWORD` environment variable) is set. With `management.allow-remote: false`, the default, only requests from this computer are accepted. Five wrong keys from one address block that address for 30 minutes. A request with no key does not count, and a browser request from another website is refused before its key is checked, so a web page cannot block your dashboard.
+- The dashboard is passwordless from loopback addresses (`localhost`, `127.0.0.1` and `::1`). Remote management remains gated by `management.allow-remote` and a management key. Keep the server bound to `127.0.0.1` for local use.
 - Behind a tunnel or reverse proxy on the same machine (cloudflared, `tailscale serve`, Caddy, nginx), every request arrives from `127.0.0.1`, so the server treats every internet client as local. Then `allow-remote: false` no longer keeps them out, a local-only `--password` is accepted from the internet, and five wrong keys from anyone block the tunnel for everyone. Set `server.trusted-proxies` to the proxy's address, for example `[127.0.0.1, "::1"]` for a local cloudflared, and restart. The server then takes the client address from `X-Forwarded-For` from that proxy only. CLIProxyAPI behaves the same way.
 - Do not send keys over plain HTTP across a network. Use a tunnel or reverse proxy with HTTPS, or serve HTTPS directly with `server.tls`.
 - The dashboard is built into the binary, and cliproxy-rs never downloads code to run. (CLIProxyAPI downloads its dashboard from GitHub every three hours by default.) cliproxy-rs does fetch model lists from the CLIProxyAPI project's mirrors at start and every three hours, as CLIProxyAPI does; they are JSON data, checked before use, and `--local-model` turns the fetch off.

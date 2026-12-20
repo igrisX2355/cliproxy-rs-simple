@@ -1,6 +1,6 @@
 # Use cliproxy-rs with your tools
 
-The examples use `http://127.0.0.1:8317` and `your-client-key`. Replace both with the address and client key from `config.yaml`. The dashboard at `/management.html` has a Use with tools page that shows these values with copy buttons. Pick a model ID from the dashboard's Models page or from `GET /v1/models`. Available IDs depend on the accounts connected to your proxy.
+The examples use `http://127.0.0.1:8317` and `your-client-key`. The dashboard at `/management.html` opens without a management password from this machine. Its Quick setup page lists available model IDs and creates Codex CLI or OpenCode configuration. When no client key is configured, the local setup uses a placeholder accepted only from loopback.
 
 ## Claude Code
 
@@ -93,14 +93,14 @@ api-keys:
 
 ## Codex CLI
 
-[Codex custom model providers](https://developers.openai.com/codex/config-advanced) use the OpenAI Responses format. Put this in `~/.codex/config.toml`, set the environment variable, and replace `<model-id>`. WebSocket support is documented, but it is optional, so this setup uses the normal HTTP endpoint.
+The dashboard's Quick setup page generates this for the selected model. Put the first block in `~/.codex/config.toml` and run the second in the same shell before starting Codex CLI. For local use with no client key, the generated `local` value is accepted only from this machine.
 
 ```toml
 model = "<model-id>"
 model_provider = "cliproxy"
 
 [model_providers.cliproxy]
-name = "cliproxy-rs"
+name = "CliPro"
 base_url = "http://127.0.0.1:8317/v1"
 env_key = "CLIPROXY_CLIENT_KEY"
 wire_api = "responses"
@@ -147,22 +147,19 @@ amp config model-providers check-access --provider-model <provider/model>
 
 ## OpenCode
 
-[OpenCode's provider guide](https://opencode.ai/docs/providers#custom-provider) documents custom OpenAI-compatible providers. Add this to `opencode.json`, replace `<model-id>`, then select `cliproxy/<model-id>` with `/models`. This uses OpenAI Chat Completions.
+The dashboard's Quick setup page generates this provider block and the client key export for the selected model. Put the JSON block in `opencode.json`, then run the export line in the same shell before starting OpenCode. This uses OpenAI Chat Completions.
 
 ```json
 {
   "$schema": "https://opencode.ai/config.json",
-  "provider": {
+  "model": "cliproxy/<model-id>",
+  "providers": {
     "cliproxy": {
-      "npm": "@ai-sdk/openai-compatible",
-      "name": "cliproxy-rs",
-      "options": {
-        "baseURL": "http://127.0.0.1:8317/v1",
-        "apiKey": "your-client-key"
-      },
-      "models": {
-        "<model-id>": { "name": "<model-id>" }
-      }
+      "name": "CliPro",
+      "env": ["CLIPROXY_CLIENT_KEY"],
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": { "baseURL": "http://127.0.0.1:8317/v1" },
+      "models": { "<model-id>": { "name": "<model-id>" } }
     }
   }
 }

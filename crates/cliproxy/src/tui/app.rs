@@ -125,9 +125,13 @@ impl App {
     }
 
     /// Go `Init`.
-    pub fn init(&self) -> Vec<Cmd> {
+    pub fn init(&mut self) -> Vec<Cmd> {
         if !self.authenticated {
-            return Vec::new();
+            // Try loopback's passwordless management access first. Remote servers reject
+            // this request and keep the existing password prompt available.
+            self.auth_connecting = true;
+            let client = self.client.clone();
+            return vec![cmd(async move { Msg::AuthConnect(client.get_config().await) })];
         }
         let mut cmds = vec![self.dashboard.fetch()];
         if self.logs_enabled {

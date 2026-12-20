@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick, type Component } from "svelte";
+  import { onMount, tick, type Component } from "svelte";
   import { store, pages } from "./store.svelte";
   import Overview from "./pages/Overview.svelte";
   import Use from "./pages/Use.svelte";
@@ -8,12 +8,14 @@
   import Providers from "./pages/Providers.svelte";
   import Keys from "./pages/Keys.svelte";
   import Models from "./pages/Models.svelte";
+  import Routes from "./pages/Routes.svelte";
   import Payload from "./pages/Payload.svelte";
   import Usage from "./pages/Usage.svelte";
   import Logs from "./pages/Logs.svelte";
   import Config from "./pages/Config.svelte";
   import Plugins from "./pages/Plugins.svelte";
   import System from "./pages/System.svelte";
+  import Settings from "./pages/Settings.svelte";
 
   const views: Record<string, Component> = {
     overview: Overview,
@@ -23,13 +25,18 @@
     providers: Providers,
     keys: Keys,
     models: Models,
+    routes: Routes,
     payload: Payload,
     usage: Usage,
     logs: Logs,
     config: Config,
     plugins: Plugins,
     system: System,
+    settings: Settings,
   };
+  const primary = ["use", "providers", "routes", "settings"];
+  const advanced = pages.filter(([id]) => id && !primary.includes(id));
+  const local = ["localhost", "127.0.0.1", "::1"].includes(location.hostname.replace(/^\[|\]$/g, "").toLowerCase());
   const View = $derived(views[store.route.page]);
   const current = $derived(store.route.page === "connect" ? "accounts" : store.route.page);
   const title = $derived(
@@ -62,6 +69,14 @@
       connecting = false;
     }
   }
+  onMount(() => {
+    const host = location.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+    const loopback = host === "localhost" || host === "127.0.0.1" || host === "::1";
+    if (loopback) {
+      connecting = true;
+      store.login("").catch(() => {}).finally(() => (connecting = false));
+    }
+  });
   $effect(() => {
     const sync = () => {
       store.sync();
@@ -122,8 +137,8 @@
         >
       </div>
       <p class="small muted">
-        Use <code>management.secret-key</code> from the server’s config.yaml. It stays in this tab’s memory only; reloading
-        signs you out.
+        Local access is automatic. Remote access uses <code>management.secret-key</code> and
+        <code>management.allow-remote</code>.
       </p>
     </form>
   </main>
@@ -135,17 +150,19 @@
     <nav class="side" class:open={menu} id="pages" aria-label="Pages">
       <a class="brand" href="#overview">{@render mark()}</a>
       <div class="nav">
-        {#each pages as [id, name]}{#if id}<a
+        {#each pages.filter(([id]) => id && primary.includes(id)) as [id, name]}<a
               href={`#${id}`}
               aria-current={current === id ? "page" : undefined}
-              >{name}{#if id === "accounts" && store.creds.data?.length}<small
-                  >{store.creds.data.length}</small
-                >{/if}</a
-            >{:else}<hr />{/if}{/each}
+              >{name}</a
+            >{/each}
+        <details class="nav-more" open={advanced.some(([id]) => id === current)}>
+          <summary>Advanced</summary>
+          {#each advanced as [id, name]}<a href={`#${id}`} aria-current={current === id ? "page" : undefined}>{name}{#if id === "accounts" && store.creds.data?.length}<small>{store.creds.data.length}</small>{/if}</a>{/each}
+        </details>
       </div>
       <div class="side-foot">
         {@render theme()}
-        <button class="key quiet" onclick={() => (!store.dirty || confirm("Discard unsaved changes?")) && store.logout()}><svg class="i" aria-hidden="true"><use href="#i-out" /></svg>Sign out</button>
+        {#if !local}<button class="key quiet" onclick={() => (!store.dirty || confirm("Discard unsaved changes?")) && store.logout()}><svg class="i" aria-hidden="true"><use href="#i-out" /></svg>Sign out</button>{/if}
         <a class="key quiet small" href="https://github.com/vayungodara/cliproxy-rs" target="_blank" rel="noopener noreferrer"
           ><span aria-hidden="true">★</span>GitHub</a
         >

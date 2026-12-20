@@ -1418,7 +1418,21 @@ async fn serve(
     let listener = tokio::net::TcpListener::from_std(listener)?;
     // Go `Server.Start`: TLS is validated after the listener is open.
     let tls = cpa_server::listener::tls_acceptor(&config)?;
-    tracing::info!(addr = %listener.local_addr()?, tls = tls.is_some(), "listening");
+    let addr = listener.local_addr()?;
+    let scheme = if tls.is_some() { "https" } else { "http" };
+    let display_ip = if addr.ip().is_unspecified() {
+        "127.0.0.1".to_owned()
+    } else {
+        addr.ip().to_string()
+    };
+    let display_host = if display_ip.contains(':') {
+        format!("[{display_ip}]")
+    } else {
+        display_ip
+    };
+    let local_url = format!("{scheme}://{display_host}:{}", addr.port());
+    println!("\nCliPro is running\n  Local:     {local_url}\n  Dashboard: {local_url}/management.html\n");
+    tracing::info!(addr = %addr, tls = tls.is_some(), "listening");
     let standalone = listening.is_some();
     if let Some(listening) = listening {
         let _ = listening.send((listener.local_addr()?, tls.is_some()));
@@ -1961,8 +1975,8 @@ mod tests {
         let config = Config::load(&path).unwrap();
         for (name, enabled, home, authorized, want) in [
             ("authorized invalid target", true, false, true, 400),
-            ("missing management key", true, false, false, 401),
-            ("management disabled", false, false, true, 404),
+            ("local management is passwordless", true, false, false, 400),
+            ("local management without a configured key", false, false, true, 400),
             ("home disabled local API", true, true, true, 404),
         ] {
             let executors = Executors {
@@ -1974,7 +1988,7 @@ mod tests {
             };
             let rt = Arc::new(cpa_server::testing::runtime(config.clone(), Vec::new(), executors));
             let options = cpa_server::management::Options {
-                // MANAGEMENT_PASSWORD; with no config secret it alone decides availability.
+                // MANAGEMENT_PASSWORD protects remote management; loopback stays passwordless.
                 management_password: Some(if enabled {
                     "fake-management-only".into()
                 } else {

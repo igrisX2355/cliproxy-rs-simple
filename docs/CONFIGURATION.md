@@ -50,8 +50,8 @@ observability:
 
 | Setting | What it does |
 |---|---|
-| `secret-key` | The dashboard and Management API password. A plaintext value is replaced by its bcrypt hash on first start. The `MANAGEMENT_PASSWORD` environment variable works too. When neither is set, the management API is off. |
-| `allow-remote` | `false` (the default) accepts management requests from this computer only. Whatever its value, a browser request from another website is refused with `403` before the key is checked, and management answers carry no CORS headers. A dashboard served from the proxy's own address keeps working. |
+| `secret-key` | The key required for remote dashboard and Management API access. Loopback access (`localhost`, `127.0.0.1` and `::1`) does not require a key. A plaintext value is replaced by its bcrypt hash on first start. `MANAGEMENT_PASSWORD` can also provide the remote key. |
+| `allow-remote` | `false` (the default) accepts management requests from this computer only; remote access also needs a management key. Whatever its value, a browser request from another website is refused with `403` before the key is checked, and management answers carry no CORS headers. A dashboard served from the proxy's own address keeps working. |
 | `disable-control-panel` | `true` stops serving the dashboard at `/management.html`; the Management API keeps working. |
 
 ## oauth

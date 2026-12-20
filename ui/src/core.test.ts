@@ -21,6 +21,7 @@ import {
   strategy,
   sumBuckets,
   usageStats,
+  withPriorities,
 } from "./core.ts";
 
 const now = Date.parse("2026-10-02T12:00:00Z");
@@ -32,6 +33,15 @@ test("v8 paths, URL boundaries, and structural equality", () => {
   assert.equal(equal({ b: null, a: [1, false] }, { a: [1, false], b: null }), true);
   assert.equal(equal({ a: [1, 2] }, { a: [2, 1] }), false);
   assert.equal(equal({ a: false }, { a: null }), false);
+});
+
+test("routing priority updates do not mutate the live config snapshot", () => {
+  const before = [{ name: "first", priority: 1 }, { name: "second", priority: 2 }];
+  const next = withPriorities(before, [[0, 2], [1, 1]]);
+  assert.deepEqual(before, [{ name: "first", priority: 1 }, { name: "second", priority: 2 }]);
+  assert.deepEqual(next, [{ name: "first", priority: 2 }, { name: "second", priority: 1 }]);
+  assert.notEqual(next, before);
+  assert.notEqual(next[0], before[0]);
 });
 
 test("diff keeps both sides of a change", () => {
@@ -329,6 +339,12 @@ test("tool setup points at this server with the chosen key", () => {
     assert.ok(snippet(tool, base, "sk-secret-key", "m").includes("sk-secret-key"), tool);
   // The Codex config holds no key, so all of it can go in config.toml.
   assert.ok(!snippet("Codex CLI", base, "sk-secret-key", "m").includes("sk-secret-key"));
+  assert.match(snippet("Codex CLI", base, "sk-k", "m"), /name = "CliPro"/);
+  const opencode = JSON.parse(snippet("OpenCode", base, "sk-k", "m"));
+  assert.equal(opencode.model, "cliproxy/m");
+  assert.equal(opencode.providers.cliproxy.name, "CliPro");
+  assert.deepEqual(opencode.providers.cliproxy.env, ["CLIPROXY_CLIENT_KEY"]);
+  assert.equal(opencode.providers.cliproxy.settings.baseURL, `${base}/v1`);
 });
 
 test("tool setup survives keys with shell and string metacharacters", (t) => {

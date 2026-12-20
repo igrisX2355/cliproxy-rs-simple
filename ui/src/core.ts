@@ -31,6 +31,15 @@ export function equal(a: any, b: any): boolean {
   );
 }
 
+/** Copy provider groups before changing priorities so the live config snapshot stays intact. */
+export function withPriorities<T extends Data>(groups: T[], updates: ReadonlyArray<[number, number]>): T[] {
+  const next = [...groups];
+  for (const [index, priority] of updates) {
+    if (next[index]) next[index] = { ...next[index], priority };
+  }
+  return next;
+}
+
 /** Reuse previous objects that did not change, so keyed lists skip unchanged rows. */
 export function reconcile<T extends Data>(prev: T[], next: T[], key: (v: T) => string): T[] {
   const old = new Map(prev.map((v) => [key(v), v]));
@@ -425,7 +434,7 @@ export function strategy(value: unknown, rust: boolean): (typeof strategies)[num
   return strategies.find((s) => s.value === (alias[v] || v)) || strategies[0];
 }
 
-export const tools = ["Claude Code", "Codex CLI", "Cursor", "OpenAI SDK", "Anthropic SDK", "curl"] as const;
+export const tools = ["Claude Code", "Codex CLI", "Cursor", "OpenAI SDK", "Anthropic SDK", "curl", "OpenCode"] as const;
 /** A POSIX shell single-quoted literal: nothing inside is expanded. */
 const shq = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 /** A shell word, quoted only when it holds characters the shell would interpret. */
@@ -444,7 +453,21 @@ export function snippet(tool: (typeof tools)[number], base: string, key: string,
       return `export ANTHROPIC_BASE_URL=${shw(base)}\nexport ANTHROPIC_AUTH_TOKEN=${shq(key)}\nexport ANTHROPIC_MODEL=${shw(model)}\nexport ANTHROPIC_DEFAULT_HAIKU_MODEL=${shw(model)}\nclaude`;
     case "Codex CLI":
       // Only what goes in ~/.codex/config.toml; the key goes in the shell (codexKey).
-      return `model = ${str(model)}\nmodel_provider = "cliproxy"\n\n[model_providers.cliproxy]\nname = "cliproxy"\nbase_url = ${str(v1)}\nenv_key = "CLIPROXY_CLIENT_KEY"\nwire_api = "responses"`;
+      return `model = ${str(model)}\nmodel_provider = "cliproxy"\n\n[model_providers.cliproxy]\nname = "CliPro"\nbase_url = ${str(v1)}\nenv_key = "CLIPROXY_CLIENT_KEY"\nwire_api = "responses"`;
+    case "OpenCode":
+      return JSON.stringify({
+        $schema: "https://opencode.ai/config.json",
+        model: `cliproxy/${model}`,
+        providers: {
+          cliproxy: {
+            name: "CliPro",
+            env: ["CLIPROXY_CLIENT_KEY"],
+            package: "@opencode/ai/providers/openai-compatible",
+            settings: { baseURL: v1 },
+            models: { [model]: { name: model } },
+          },
+        },
+      }, null, 2);
     case "Cursor":
       return `OpenAI API key:            ${key}\nOverride OpenAI Base URL:  ${v1}`;
     case "OpenAI SDK":
@@ -456,8 +479,10 @@ export function snippet(tool: (typeof tools)[number], base: string, key: string,
   }
 }
 
-/** The shell line that gives Codex CLI the key its config.toml names. */
-export const codexKey = (key: string) => `export CLIPROXY_CLIENT_KEY=${shq(key)}`;
+/** Shell line used by Codex CLI and OpenCode to pass a proxy client key. */
+export const clientKey = (key: string) => `export CLIPROXY_CLIENT_KEY=${shq(key)}`;
+/** Kept for existing callers of the Codex setup helper. */
+export const codexKey = clientKey;
 
 /** A quota read for one credential: windows with when they were read, or only an error. */
 export type Limits = { windows: Window[]; at: number; error?: string } | { error: string } | null;

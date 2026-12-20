@@ -9,11 +9,12 @@
 // 52,000 B line was set before it existed; the Accounts search box was already cut), and on
 // 2026-11-18 to 53,800 B for the owner-approved quick start fix: the Add group form takes a
 // model and alias, and the Claude Code and Codex CLI setup names the model, copies the Codex
-// config and its key separately, and waits for a model before it copies.
+// config and its key separately, and waits for a model before it copies. Raised to 57,000 B on
+// 2026-12-20 for the owner-requested Codex/OpenCode setup, provider routing and fallback controls.
 import { readdirSync, readFileSync, copyFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 
-const BUDGET = { js: 53_800, css: 6_853 };
+const BUDGET = { js: 57_000, css: 6_853 };
 
 copyFileSync("dist/index.html", "dist/management.html");
 const html = readFileSync("dist/index.html", "utf8");

@@ -1,5 +1,5 @@
-//! The TUI against the real management router (in process, loopback only): the
-//! password gate, lazy tab loading, and writes through the v0 routes.
+//! The TUI against the real management router (in process, loopback only): automatic
+//! local connection, lazy tab loading, and writes through the v0 routes.
 use std::collections::VecDeque;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -13,12 +13,7 @@ use cpa_server::management::{self, Management, Options};
 use super::app::{self, App};
 use super::{Cmd, i18n};
 
-const LOCAL_PASSWORD: &str = "fake-local-password";
-/// bcrypt of `fake-secret-key`. Go and this port both refuse every management request,
-/// the local password included, while no secret key is configured.
-const SECRET_HASH: &str = "$2a$04$ZwmGqAwK/vcnBgQOZtSBE.RoTJoA.tmp0hCnv0bzqXssaSXsf63E6";
-
-/// Starts the management router on 127.0.0.1 with the TUI's local password.
+/// Starts the passwordless management router on 127.0.0.1.
 async fn serve(dir: &std::path::Path) -> String {
     let auth_dir = dir.join("auth");
     std::fs::create_dir_all(&auth_dir).unwrap();
@@ -31,7 +26,7 @@ async fn serve(dir: &std::path::Path) -> String {
     std::fs::write(
         &path,
         format!(
-            "config-version: 8\nmanagement:\n  secret-key: '{SECRET_HASH}'\noauth:\n  auth-dir: {}\naccess:\n  api-keys: [fake-key-a]\nobservability:\n  logs:\n    logging-to-file: false\n",
+            "config-version: 8\noauth:\n  auth-dir: {}\naccess:\n  api-keys: [fake-key-a]\nobservability:\n  logs:\n    logging-to-file: false\n",
             auth_dir.display()
         ),
     )
@@ -53,8 +48,6 @@ async fn serve(dir: &std::path::Path) -> String {
         rt,
         path,
         Options {
-            local_password: LOCAL_PASSWORD.into(),
-            management_password: Some(String::new()),
             log_dir: Some(dir.join("logs")),
             ..Options::default()
         },
@@ -119,23 +112,13 @@ async fn drive() {
     let base = serve(&dir).await;
     let mut app = App::new(&base, "", None);
     app.resize(100, 40);
-    assert!(app.init().is_empty(), "the gate fetches nothing");
-
-    // Go's gate: an empty password, then a wrong one, then the right one.
-    keys(&mut app, &["enter"]).await;
-    assert_eq!(app.auth_error, "password is required");
-    type_text(&mut app, "wrong").await;
-    keys(&mut app, &["enter"]).await;
+    let initial = app.init();
+    settle(&mut app, initial).await;
     assert!(
-        app.auth_error.starts_with("Connection failed: HTTP 401: "),
-        "{}",
+        app.authenticated,
+        "local TUI connected without a management password: {}",
         app.auth_error
     );
-    assert!(!app.authenticated);
-    keys(&mut app, &["ctrl+u"]).await;
-    type_text(&mut app, LOCAL_PASSWORD).await;
-    keys(&mut app, &["enter"]).await;
-    assert!(app.authenticated, "{}", app.auth_error);
     // logging-to-file is off: no logs tab, and only the dashboard has loaded.
     assert_eq!(app.tabs.len(), 5);
     assert_eq!(app.initialized, [true, false, false, false, false, false]);
