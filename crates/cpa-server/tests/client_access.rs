@@ -374,10 +374,7 @@ async fn keyless_management_requests_never_ban() {
     let s = serve("management-keyless", "").await;
     for _ in 0..6 {
         let r = send(&s, "GET", CONFIG, &[]).await;
-        assert_eq!(
-            (r.status, r.body.as_str()),
-            (401, r#"{"error":"missing management key"}"#)
-        );
+        assert_eq!(r.status, 200, "{}", r.body);
     }
     let right = format!("Bearer {KEY}");
     let r = send(&s, "GET", CONFIG, &[("authorization", right.as_str())]).await;

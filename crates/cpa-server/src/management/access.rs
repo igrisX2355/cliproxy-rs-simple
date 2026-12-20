@@ -108,7 +108,7 @@ impl Access {
         let env_secret = go_trim_space(&raw).to_vec();
         let local_password = options.local_password;
         let local_secret = options.standalone && !local_password.is_empty();
-        let enabled = !cfg.management.secret_key.is_empty() || !env_secret.is_empty() || !local_password.is_empty();
+        let enabled = true;
         Self {
             env_secret,
             local_password,
@@ -120,13 +120,10 @@ impl Access {
         }
     }
 
-    /// Go's reload rule: MANAGEMENT_PASSWORD keeps routes on; otherwise availability
-    /// follows the config secret alone. A `--password` that enabled routes at startup
-    /// no longer counts after the first reload, exactly as in server_reload.go, except
-    /// in the standalone TUI.
-    pub(crate) fn config_published(&self, cfg: &Config) {
-        let enabled = !self.env_secret.is_empty() || !cfg.management.secret_key.is_empty() || self.local_secret;
-        self.enabled.store(enabled, Ordering::SeqCst);
+    /// Local dashboard access remains available even when no management key is configured.
+    /// Remote access is still gated by `authenticate`.
+    pub(crate) fn config_published(&self, _cfg: &Config) {
+        self.enabled.store(true, Ordering::SeqCst);
     }
 
     pub(crate) fn available(&self) -> bool {
@@ -217,6 +214,10 @@ impl Access {
         let allow_remote = cfg.management.allow_remote || !self.env_secret.is_empty();
         if !local && !allow_remote {
             return Err((StatusCode::FORBIDDEN, "remote management disabled".into()));
+        }
+        if local && provided.is_empty() {
+            self.reset(ip);
+            return Ok(());
         }
         let secret = cfg.management.secret_key.clone();
         if secret.is_empty() && self.env_secret.is_empty() && !(local && self.local_secret) {
@@ -473,6 +474,19 @@ mod tests {
         assert_eq!(remote.unwrap_err().1, "remote management key not set");
         access.config_published(&cfg);
         assert!(access.available());
+    }
+
+    #[tokio::test]
+    async fn empty_key_is_allowed_from_loopback_but_remote_policy_remains_enforced() {
+        let cfg = Config::parse("management:\n  allow-remote: true\n").unwrap();
+        let access = Access::new(&cfg, super::super::Options::default());
+        assert!(access.available());
+        assert!(access.authenticate(&cfg, "127.0.0.1", true, b"").await.is_ok());
+        assert!(access.authenticate(&cfg, "::1", true, b"").await.is_ok());
+        assert_eq!(
+            access.authenticate(&cfg, "203.0.113.10", false, b"").await.unwrap_err().1,
+            "remote management key not set"
+        );
     }
 
     #[test]

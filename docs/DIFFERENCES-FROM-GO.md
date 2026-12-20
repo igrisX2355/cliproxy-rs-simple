@@ -4,7 +4,7 @@ The compatibility target is frozen at CLIProxyAPI v8.0.35, commit `ae3ee3be303fb
 
 ## Additions in cliproxy-rs
 
-- Local dashboard access is passwordless: management routes remain available without a configured key and accept requests from loopback. Remote management requires `management.allow-remote: true` and a configured key; setting `MANAGEMENT_PASSWORD` also enables remote access. Go requires a management key even for loopback requests.
+- Local dashboard access is passwordless: management routes remain available without a configured key and accept empty-key requests from loopback. Remote management requires `management.allow-remote: true` and a configured key; setting `MANAGEMENT_PASSWORD` also enables remote access. Go requires a management key even for loopback requests.
 
 - Local Claude 429s only: when the final upstream error has a positive reset hint, the response includes the remaining wait in `Retry-After`, even with header passthrough off. Fast-mode responses returned as sent by the upstream are exempt. The trusted retry deadline comes from Go v8.0.45 ([`9a35fa12`](https://github.com/router-for-me/CLIProxyAPI/commit/9a35fa12)). Go v8.0.35 omits the header on these errors.
 - Routing strategy `soonest-reset` (alias `reset-first`): select the account whose weekly window resets soonest, until it cools down or reaches a limit, then move to the next. An account whose reset time is not known yet gets one probe request. Conversations bound to an account stay on it. Go has only `round-robin`, `weighted-round-robin` and `fill-first`, and reads `soonest-reset` as `round-robin`. The dashboard offers it only when it is connected to cliproxy-rs. See [MULTI-ACCOUNT.md](MULTI-ACCOUNT.md#routing-strategies).
