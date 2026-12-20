@@ -48,6 +48,7 @@
 
 <div class="form">
   <p class="muted">Provider type: <strong>{label(family)}</strong>. OpenAI-compatible is the quick path for most API keys.</p>
+  {#if compat}<p class="note" role="note">Active client: <strong>{store.client}</strong>. This provider calls the upstream <code>/chat/completions</code> API. {#if store.client === "Codex CLI"}CliPro accepts Codex CLI's Responses API and translates it to Chat Completions for this provider.{:else}OpenCode uses CliPro's OpenAI-compatible API for this provider.{/if} Use this provider only when its upstream supports Chat Completions; a Responses-only upstream will reject requests.</p>{/if}
   <details>
     <summary>Choose another provider type</summary>
     <label class="field">Provider type<select bind:value={family}>{#each families as f}<option value={f}>{label(f)}</option>{/each}</select></label>
@@ -102,7 +103,7 @@
         >
         <label class="field">API key<input type="password" autocomplete="off" required bind:value={form.key} /></label>
         {#if compat}<label class="field">Model<input required pattern={"\\s*\\S.*"} bind:value={form.model} placeholder="Name at the provider" /></label>
-          <label class="field">Model ID shown in Codex/OpenCode<input bind:value={form.alias} placeholder="Same as provider model" /></label>{/if}
+          <label class="field">Model ID shown in {store.client}<input bind:value={form.alias} placeholder="Same as provider model" /></label>{/if}
         <button class="key primary" disabled={store.busy}><svg class="i" aria-hidden="true"><use href="#i-plus" /></svg>Add provider</button>
       </form>
     {/snippet}

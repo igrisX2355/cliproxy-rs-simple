@@ -93,6 +93,7 @@
         <h2>Set up a tool</h2>
         <p class="muted">Using <strong>{tool}</strong>. Change this under <a href="#settings">Settings</a>.</p>
         <p class="muted">{notes[tool]}</p>
+        {#if tool === "Codex CLI"}<p class="note" role="note">This setup makes Codex CLI use the Responses API with CliPro. For OpenAI-compatible providers, CliPro translates requests to the upstream <code>/chat/completions</code> API. Choose a model whose provider supports Chat Completions.</p>{:else}<p class="note" role="note">This setup makes OpenCode use CliPro's OpenAI-compatible API. OpenAI-compatible providers receive Chat Completions requests from CliPro.</p>{/if}
         {#each blocks(key) as block, i}
           <pre class="code-window" aria-label={`${tool} setup`}><div>{blocks(mask(key))[i]}</div></pre>
           <div class="row">
