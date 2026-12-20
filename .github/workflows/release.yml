@@ -9,6 +9,7 @@ name: release
 
 on:
   push:
+    branches: [windows-build]
     tags: ["v*"]
   workflow_dispatch:
   release:
