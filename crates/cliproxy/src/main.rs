@@ -1975,8 +1975,8 @@ mod tests {
         let config = Config::load(&path).unwrap();
         for (name, enabled, home, authorized, want) in [
             ("authorized invalid target", true, false, true, 400),
-            ("local management is passwordless", true, false, false, 400),
-            ("local management without a configured key", false, false, true, 400),
+            ("missing management key", true, false, false, 401),
+            ("management disabled", false, false, true, 404),
             ("home disabled local API", true, true, true, 404),
         ] {
             let executors = Executors {
@@ -1988,7 +1988,7 @@ mod tests {
             };
             let rt = Arc::new(cpa_server::testing::runtime(config.clone(), Vec::new(), executors));
             let options = cpa_server::management::Options {
-                // MANAGEMENT_PASSWORD protects remote management; loopback stays passwordless.
+                // MANAGEMENT_PASSWORD; with no config secret it alone decides availability.
                 management_password: Some(if enabled {
                     "fake-management-only".into()
                 } else {
