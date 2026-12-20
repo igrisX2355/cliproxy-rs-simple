@@ -1,0 +1,44 @@
+name: Windows x64 build
+
+on:
+  push:
+    branches: [windows-build]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_TOOLCHAIN: "1.99.0"
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install NASM and configure libclang
+        run: |
+          choco install nasm --no-progress -y
+          printf '%s\n' 'C:\Program Files\NASM' >> "$GITHUB_PATH"
+          printf 'LIBCLANG_PATH=%s\n' 'C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --target x86_64-pc-windows-msvc
+          rustup default "$RUST_TOOLCHAIN"
+      - name: Build optimized Windows x64 binary
+        run: cargo build --release --locked -p cliproxy --target x86_64-pc-windows-msvc
+      - name: Package executable
+        run: |
+          mkdir -p out/cliproxy-windows-x64
+          cp target/x86_64-pc-windows-msvc/release/cliproxy.exe README.md LICENSE out/cliproxy-windows-x64/
+          7z a -tzip out/cliproxy-windows-x64.zip out/cliproxy-windows-x64 >/dev/null
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cliproxy-windows-x64
+          path: out/cliproxy-windows-x64.zip
+          if-no-files-found: error
