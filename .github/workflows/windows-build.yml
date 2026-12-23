@@ -1,8 +1,6 @@
 name: Windows x64 build
 
 on:
-  push:
-    branches: [windows-build]
   workflow_dispatch:
 
 permissions:
