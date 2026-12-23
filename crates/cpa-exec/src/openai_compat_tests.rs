@@ -18,6 +18,26 @@ const FIXTURE: &str = include_str!("../tests/fixtures/openai_compat_go.json");
 /// and listed, so integration can remove an entry and see the scenario run.
 const PENDING: &[&str] = &[];
 
+#[test]
+fn chat_completions_disabled_only_switches_to_responses() {
+    let disabled = ExecError::local(
+        400,
+        FailureScope::Request,
+        r#"{"error":{"code":"chat_completions_disabled"}}"#,
+    );
+    assert!(chat_completions_disabled(&disabled));
+
+    let ordinary = ExecError::local(400, FailureScope::Request, r#"{"error":{"code":"invalid_request"}}"#);
+    assert!(!chat_completions_disabled(&ordinary));
+
+    let wrong_status = ExecError::local(
+        502,
+        FailureScope::Credential,
+        r#"{"error":{"code":"chat_completions_disabled"}}"#,
+    );
+    assert!(!chat_completions_disabled(&wrong_status));
+}
+
 /// One-shot raw HTTP/1.1 capture server answering with the scripted response.
 struct Mock {
     addr: String,

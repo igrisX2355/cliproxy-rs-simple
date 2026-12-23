@@ -116,6 +116,22 @@ fn missing_base_url() -> ExecError {
     ExecError::local(401, FailureScope::Credential, "missing provider baseURL")
 }
 
+/// Some OpenAI-compatible gateways have disabled Chat Completions while keeping
+/// Responses available. Only this explicit upstream error switches protocols;
+/// ordinary 400 responses must retain their existing request semantics.
+fn chat_completions_disabled(error: &ExecError) -> bool {
+    if error.status != 400 {
+        return false;
+    }
+    let Ok(body) = serde_json::from_slice::<serde_json::Value>(&error.body) else {
+        return false;
+    };
+    body.get("error")
+        .and_then(|error| error.get("code"))
+        .and_then(serde_json::Value::as_str)
+        .is_some_and(|code| code.eq_ignore_ascii_case("chat_completions_disabled"))
+}
+
 /// `strings.TrimSuffix(baseURL, "/") + path`: one slash only, like Go.
 fn endpoint(base_url: &str, path: &str) -> String {
     format!("{}{path}", base_url.strip_suffix('/').unwrap_or(base_url))
@@ -421,7 +437,16 @@ pub(crate) async fn chat_with(
             return compact_summary(client, credential, req, cfg, base_url, api_key, compat).await;
         }
     }
-    chat_request(client, credential, req, cfg, base_url, api_key, compat).await
+    if req.response_format == Format::OpenAIResponse && req.alt.as_deref() != Some(COMPACT_ALT) {
+        match chat_request(client, credential, req.clone(), cfg, base_url, api_key, compat, false).await {
+            Ok(response) => return Ok(response),
+            Err(error) if chat_completions_disabled(&error) => {
+                return chat_request(client, credential, req, cfg, base_url, api_key, compat, true).await;
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    chat_request(client, credential, req, cfg, base_url, api_key, compat, false).await
 }
 
 /// The ordinary chat or `/responses/compact` request of [`chat_with`], also used for
@@ -434,11 +459,14 @@ async fn chat_request(
     base_url: &str,
     api_key: &str,
     compat: Option<&payload::Compat>,
+    native_responses: bool,
 ) -> Result<ExecResponse, ExecError> {
     let base_model = parse_suffix(&req.model).model_name;
     let compact = req.alt.as_deref() == Some(COMPACT_ALT);
     // ExecuteStream always targets chat completions, even with the compact alt.
-    let (target, path) = if compact && !req.stream {
+    let (target, path) = if native_responses {
+        (Format::OpenAIResponse, "/responses")
+    } else if compact && !req.stream {
         (Format::OpenAIResponse, "/responses/compact")
     } else {
         (Format::OpenAI, "/chat/completions")
@@ -513,6 +541,35 @@ async fn chat_request(
         return Err(upstream_error(upstream, &capture).await);
     }
     let response_headers = upstream.headers.clone();
+    if native_responses {
+        if req.stream {
+            let usage = req.usage.clone();
+            let stream = capture
+                .stream(upstream.body)
+                .inspect(move |item| {
+                    if let Err(error) = item {
+                        wire::publish_failure(&usage, error);
+                    }
+                })
+                .boxed();
+            return Ok(ExecResponse {
+                status: 200,
+                headers: response_headers,
+                body: ResponseBody::Stream(stream),
+            });
+        }
+        let raw = wire::read_all(upstream).await;
+        capture.read(&raw);
+        let raw = raw?;
+        if req.usage.enabled() {
+            req.usage.response_body(Format::OpenAIResponse, &raw);
+        }
+        return Ok(ExecResponse {
+            status: 200,
+            headers: response_headers,
+            body: ResponseBody::Buffered(Bytes::from(payload::ensure_responses_usage_details(&raw))),
+        });
+    }
     let original = if req.original_body.is_empty() {
         req.body.clone()
     } else {
@@ -671,7 +728,10 @@ async fn compact_summary(
     req.stream = false;
     req.source_format = Format::OpenAIResponse;
     req.response_format = Format::OpenAI;
-    let answer = Box::pin(chat_request(client, credential, req, cfg, base_url, api_key, compat)).await?;
+    let answer = Box::pin(chat_request(
+        client, credential, req, cfg, base_url, api_key, compat, false,
+    ))
+    .await?;
     let ResponseBody::Buffered(raw) = answer.body else {
         return Err(crate::antigravity_compaction::statusless(
             "extract summary: no summary text found in upstream response",

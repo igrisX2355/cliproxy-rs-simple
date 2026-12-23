@@ -1,0 +1,58 @@
+name: Termux ARM64 build
+
+on:
+  push:
+    branches: [windows-build]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_TOOLCHAIN: "1.99.0"
+  ANDROID_API: "24"
+  ANDROID_NDK_VERSION: "27.2.12479018"
+
+jobs:
+  build:
+    name: aarch64-linux-android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Android NDK
+        uses: android-actions/setup-android@v3
+      - name: Select NDK
+        shell: bash
+        run: sdkmanager "ndk;${ANDROID_NDK_VERSION}"
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --target aarch64-linux-android
+          rustup default "$RUST_TOOLCHAIN"
+
+      - name: Configure Android linker
+        shell: bash
+        run: |
+          ndk="$ANDROID_SDK_ROOT/ndk/$ANDROID_NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$ndk/aarch64-linux-android${ANDROID_API}-clang" >> "$GITHUB_ENV"
+          echo "CC_aarch64_linux_android=$ndk/aarch64-linux-android${ANDROID_API}-clang" >> "$GITHUB_ENV"
+          echo "AR_aarch64_linux_android=$ndk/llvm-ar" >> "$GITHUB_ENV"
+
+      - name: Build Termux binary
+        run: cargo build --release --locked -p cliproxy --target aarch64-linux-android
+
+      - name: Package Termux binary
+        shell: bash
+        run: |
+          mkdir -p out/cliproxy-termux-aarch64
+          cp target/aarch64-linux-android/release/cliproxy README.md LICENSE out/cliproxy-termux-aarch64/
+          tar -C out -czf out/cliproxy-termux-aarch64.tar.gz cliproxy-termux-aarch64
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cliproxy-termux-aarch64
+          path: out/cliproxy-termux-aarch64.tar.gz
+          if-no-files-found: error
