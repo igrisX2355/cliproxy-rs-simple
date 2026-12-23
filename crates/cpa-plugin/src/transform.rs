@@ -444,6 +444,7 @@ fn plugin_model_info(info: Option<&cpa_common::thinking::ModelCaps>) -> ModelInf
             dynamic_allowed: t.dynamic_allowed,
             disable_type: t.disable_type.clone(),
             levels: t.levels.clone(),
+            default_level: t.default_level.clone(),
         }),
         user_defined: info.user_defined,
         ..Default::default()
@@ -463,6 +464,7 @@ mod tests {
             thinking: Some(cpa_core::registry::ThinkingSupport {
                 levels: vec!["low".into()],
                 disable_type: "between_tools".into(),
+                default_level: "low".into(),
                 ..Default::default()
             }),
             ..Default::default()

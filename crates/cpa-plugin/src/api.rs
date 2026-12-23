@@ -47,6 +47,7 @@ go_struct! {
         /// The Claude `thinking.type` that turns thinking off; empty means `disabled`.
         "DisableType" => disable_type: String,
         "Levels" => levels: Vec<String>,
+        "DefaultLevel" => default_level: String,
     }
 }
 

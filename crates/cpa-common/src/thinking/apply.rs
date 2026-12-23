@@ -300,7 +300,7 @@ fn run(
             &target,
             &provider,
             &suffix,
-            source_config,
+            openai_compat_disabled_default(source_config, info, &from, &provider),
             native_responses,
             summary,
         );
@@ -330,6 +330,23 @@ fn run(
         }
         config
     };
+
+    if resolved_flag
+        && provider == "openai-compatibility"
+        && from == "openai-response"
+        && config.mode == Mode::None
+        && !info.thinking.as_ref().is_some_and(|support| {
+            support.zero_allowed || support.levels.iter().any(|level| level.trim().go_lower() == "none")
+        })
+    {
+        let default_level = info
+            .thinking
+            .as_ref()
+            .map(|support| support.default_level.trim().go_lower())
+            .filter(|level| !level.is_empty())
+            .unwrap_or_else(|| "low".into());
+        config = Config::level(default_level);
+    }
 
     if !config.is_set() {
         if native_responses {
@@ -492,6 +509,23 @@ fn normalize_user_defined_config(config: Config, to: &str) -> Config {
         Some(budget) => Config::budget(budget),
         None => config,
     }
+}
+
+fn openai_compat_disabled_default(config: Config, info: Option<&ModelCaps>, from: &str, provider: &str) -> Config {
+    if provider != "openai-compatibility" || from != "openai-response" || config.mode != Mode::None {
+        return config;
+    }
+    let Some(support) = info.and_then(|info| info.thinking.as_ref()) else {
+        return config;
+    };
+    if support.zero_allowed || support.levels.iter().any(|level| level.trim().go_lower() == "none") {
+        return config;
+    }
+    Config::level(if support.default_level.trim().is_empty() {
+        "low".into()
+    } else {
+        support.default_level.trim().go_lower()
+    })
 }
 
 /// `extractThinkingConfig`: the canonical config a provider body carries.
@@ -737,7 +771,7 @@ fn extract_codex_config(body: &[u8]) -> Config {
         return Config::default();
     }
     let value = effort.str();
-    if value == "none" {
+    if value.trim().go_lower() == "none" || value.trim().go_lower() == "disabled" {
         Config::none()
     } else {
         Config::level(value)

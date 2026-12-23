@@ -530,6 +530,7 @@ fn model_spec(m: &cpa_plugin::api::ModelInfo) -> cpa_core::registry::dynamic::Sp
             dynamic_allowed: t.dynamic_allowed,
             disable_type: t.disable_type.clone(),
             levels: t.levels.clone(),
+            default_level: t.default_level.clone(),
         }),
         user_defined: m.user_defined,
         ..Default::default()

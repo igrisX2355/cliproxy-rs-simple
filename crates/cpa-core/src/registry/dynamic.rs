@@ -196,6 +196,9 @@ pub fn thinking_value(t: &ThinkingSupport) -> Value {
     if !t.levels.is_empty() {
         m.insert("levels".into(), t.levels.clone().into());
     }
+    if !t.default_level.is_empty() {
+        m.insert("default_level".into(), t.default_level.clone().into());
+    }
     Value::Object(m)
 }
 
@@ -865,6 +868,15 @@ pub fn normalize_thinking(mut t: ThinkingSupport) -> ThinkingSupport {
         if seen.insert(level.clone()) {
             t.levels.push(level);
         }
+    }
+    t.default_level = t.default_level.trim().go_lower();
+    if t.default_level.is_empty() {
+        t.default_level = t
+            .levels
+            .iter()
+            .find(|level| level.as_str() == "low")
+            .cloned()
+            .unwrap_or_else(|| "low".into());
     }
     t
 }

@@ -52,6 +52,9 @@ pub struct ThinkingSupport {
     pub disable_type: String,
     /// Discrete effort levels; empty means budget-based thinking.
     pub levels: Vec<String>,
+    /// Preferred level for clients that disable reasoning; defaults to `low`.
+    #[serde(alias = "default-level")]
+    pub default_level: String,
 }
 
 /// One model definition. Typed fields cover what routing and translation read; `raw` keeps

@@ -523,6 +523,11 @@ fn intersect_thinking(a: &ThinkingSupport, b: &ThinkingSupport) -> ThinkingSuppo
         // Go leaves DisableType out of the intersection.
         disable_type: String::new(),
         levels: intersect(&a.levels, &b.levels),
+        default_level: if a.default_level == b.default_level {
+            a.default_level.clone()
+        } else {
+            "low".into()
+        },
     }
 }
 
@@ -783,7 +788,9 @@ fn apply_thinking(entry: &mut Map, thinking: &ThinkingSupport, version: &str) {
         if first.is_empty() {
             first.clone_from(&level);
         }
-        if (default.is_empty() && level != "none") || level == "medium" {
+        if level == normalize_level(&thinking.default_level, version) {
+            default.clone_from(&level);
+        } else if (default.is_empty() && level != "none") || level == "medium" {
             default.clone_from(&level);
         }
         let mut item = Map::new();
@@ -800,7 +807,7 @@ fn apply_thinking(entry: &mut Map, thinking: &ThinkingSupport, version: &str) {
         return;
     }
     if default.is_empty() {
-        default = first;
+        default = if first.is_empty() { "low".into() } else { first };
     }
     entry.insert("supported_reasoning_levels".into(), GoValue::Array(levels));
     entry.insert("default_reasoning_level".into(), GoValue::String(default));

@@ -248,6 +248,7 @@ fn compat_models(cfg: &Config, c: &Credential) -> Option<Vec<Configured>> {
             thinking: m.thinking.or_else(|| {
                 (!m.image).then(|| ThinkingSupport {
                     levels: vec!["low".into(), "medium".into(), "high".into()],
+                    default_level: "low".into(),
                     ..ThinkingSupport::default()
                 })
             }),

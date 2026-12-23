@@ -42,6 +42,11 @@ pub(crate) fn caps(v: &Value) -> Option<ModelCaps> {
         zero_allowed: t["zero_allowed"].as_bool().unwrap(),
         dynamic_allowed: t["dynamic_allowed"].as_bool().unwrap(),
         disable_type: t.get("disable_type").and_then(Value::as_str).unwrap_or_default().into(),
+        default_level: t
+            .get("default_level")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .into(),
         levels: t["levels"]
             .as_array()
             .unwrap()
@@ -320,6 +325,61 @@ fn kimi_thread_request_vectors() {
         count += 1;
     }
     assert_eq!(count, 16);
+}
+
+#[test]
+fn responses_disabled_uses_openai_compat_model_default_level() {
+    let info = ModelCaps {
+        id: "gpt-6.3-astra".into(),
+        kind: "openai-compatibility".into(),
+        thinking: Some(ThinkingSupport {
+            levels: vec!["low".into(), "medium".into(), "high".into()],
+            default_level: "high".into(),
+            ..Default::default()
+        }),
+        user_defined: true,
+        ..Default::default()
+    };
+    let source = br#"{"model":"gpt-6.3-astra","reasoning":{"effort":"disabled"},"input":"hello"}"#;
+    let body = br#"{"model":"gpt-6.3-astra","messages":[{"role":"user","content":"hello"}]}"#;
+    let got = apply_thinking_with_model_info(
+        body,
+        source,
+        "gpt-6.3-astra",
+        "openai-response",
+        "openai",
+        "openai-compatibility",
+        Some(&info),
+    )
+    .unwrap();
+    assert_eq!(json::get(&got, "reasoning_effort").str(), "high");
+}
+
+#[test]
+fn responses_disabled_defaults_to_low_when_model_has_no_default() {
+    let info = ModelCaps {
+        id: "gpt-6.3-astra".into(),
+        kind: "openai-compatibility".into(),
+        thinking: Some(ThinkingSupport {
+            levels: vec!["low".into(), "medium".into(), "high".into()],
+            ..Default::default()
+        }),
+        user_defined: true,
+        ..Default::default()
+    };
+    let source = br#"{"model":"gpt-6.3-astra","reasoning":{"effort":"disabled"},"input":"hello"}"#;
+    let body = br#"{"model":"gpt-6.3-astra","messages":[{"role":"user","content":"hello"}]}"#;
+    let got = apply_thinking_with_model_info(
+        body,
+        source,
+        "gpt-6.3-astra",
+        "openai-response",
+        "openai",
+        "openai-compatibility",
+        Some(&info),
+    )
+    .unwrap();
+    assert_eq!(json::get(&got, "reasoning_effort").str(), "low");
 }
 
 #[test]
