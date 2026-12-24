@@ -298,6 +298,22 @@ async fn successful_failover_does_not_inherit_the_first_accounts_cooldown() {
 }
 
 #[tokio::test]
+async fn round_robin_fails_over_across_priorities_on_a_429() {
+    // A higher-priority credential that answers 429 must not strand the request: with
+    // round-robin ignoring priority, the lower-priority one is tried in the same round
+    // instead of the 429 reaching the client.
+    let fixture = Fixture::new(
+        Mode::FirstLimited("1"),
+        &[serde_json::json!({"priority": 9}), serde_json::json!({"priority": 0})],
+        Policy::default(),
+    )
+    .await;
+    let response = fixture.request(false).await;
+    assert_eq!(response.status().as_u16(), 200);
+    assert_eq!(fixture.seen(), ["Bearer fake-a", "Bearer fake-b"]);
+}
+
+#[tokio::test]
 async fn cap_is_per_round_and_skipped_credentials_age_by_round() {
     let policy = Policy {
         max_retry_credentials: 1,

@@ -48,7 +48,7 @@ CLIProxyAPI has no `soonest-reset`: it reads that value, and an unset strategy, 
 
 You can change the strategy on the dashboard's Configuration page, or in `config.yaml`.
 
-Each account can also have a `priority` (default 0). The proxy only uses the accounts with the highest priority among those that are ready, and falls back to lower ones when all of those are cooling down or disabled. Set Priority and Weight per account on the dashboard's Credentials page, or as top-level `"priority"` and `"weight"` fields in the account's file.
+Each account can also have a `priority` (default 0). With `fill-first`, `soonest-reset` and `weighted-round-robin` the proxy uses only the accounts with the highest priority among those that are ready, and falls back to lower ones when all of those are cooling down or disabled. `round-robin` is the exception: it takes every ready account in turn regardless of `priority`, so a whole set of API keys rotates even when they carry different priorities, and a `429` or `5xx` from one account fails over to the next ready account instead of reaching the client. Set Priority and Weight per account on the dashboard's Credentials page, or as top-level `"priority"` and `"weight"` fields in the account's file.
 
 ## Session affinity
 

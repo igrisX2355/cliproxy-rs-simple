@@ -1143,15 +1143,23 @@ impl Scheduler {
         let model = canonical_model(&selection.model).to_owned();
         let provider_keys = selection.provider_keys();
         let providers_key = provider_keys.join(",");
-        let tier = candidates
-            .iter()
-            .map(|(c, _)| integer(c, "priority").unwrap_or(0))
-            .max()?;
-        let mut ready: Vec<(&Credential, &str)> = candidates
-            .iter()
-            .copied()
-            .filter(|(c, _)| integer(c, "priority").unwrap_or(0) == tier)
-            .collect();
+        // `round-robin` spreads requests across every ready credential regardless of
+        // `priority`, so each entry takes its turn; a deliberate difference from Go,
+        // which filters to the highest priority tier first (docs/DIFFERENCES-FROM-GO.md).
+        // The other strategies keep Go's highest-priority-tier filter.
+        let mut ready: Vec<(&Credential, &str)> = if strategy == Strategy::RoundRobin {
+            candidates.to_vec()
+        } else {
+            let tier = candidates
+                .iter()
+                .map(|(c, _)| integer(c, "priority").unwrap_or(0))
+                .max()?;
+            candidates
+                .iter()
+                .copied()
+                .filter(|(c, _)| integer(c, "priority").unwrap_or(0) == tier)
+                .collect()
+        };
         ready.sort_by(|a, b| a.0.id.cmp(&b.0.id));
         // Providers that have ready candidates, in the request's provider order.
         let mut groups: Vec<(&str, Vec<&Credential>)> = Vec::new();
@@ -2333,6 +2341,50 @@ mod tests {
         assert_eq!(s.pick(&tag(&[&a, &b, &c]), &selection("m"), &p, now).unwrap().id, "a");
         assert_eq!(s.pick(&tag(&[&a, &b]), &selection("other"), &p, now).unwrap().id, "a");
         assert_eq!(s.pick(&tag(&[&a, &b]), &selection("m(high)"), &p, now).unwrap().id, "b");
+    }
+
+    #[test]
+    fn round_robin_ignores_priority_and_rotates_every_credential() {
+        // Different priorities must not narrow a round-robin to the highest tier:
+        // every ready credential takes its turn (docs/DIFFERENCES-FROM-GO.md).
+        let a = cred("a", serde_json::json!({"priority": 9}));
+        let b = cred("b", serde_json::json!({}));
+        let c = cred("c", serde_json::json!({"priority": 3}));
+        let p = Policy {
+            strategy: Strategy::RoundRobin,
+            ..Default::default()
+        };
+        let now = Instant::now();
+        let mut s = Scheduler::default();
+        let picks: Vec<String> = (0..6)
+            .map(|_| {
+                s.pick(&tag(&[&a, &b, &c]), &selection("m"), &p, now)
+                    .unwrap()
+                    .id
+                    .clone()
+            })
+            .collect();
+        assert_eq!(picks, ["a", "b", "c", "a", "b", "c"]);
+    }
+
+    #[test]
+    fn round_robin_ignores_priority_across_provider_groups() {
+        // Two provider groups with different priorities still interleave.
+        let a = cred("a", serde_json::json!({"priority": 9}));
+        let b = cred("b", serde_json::json!({}));
+        let c = cred("c", serde_json::json!({"priority": 5}));
+        let p = Policy {
+            strategy: Strategy::RoundRobin,
+            ..Default::default()
+        };
+        let now = Instant::now();
+        let mut s = Scheduler::default();
+        let candidates = [(&a, "openai"), (&b, "openai"), (&c, "hollow")];
+        let picks: Vec<String> = (0..6)
+            .map(|_| s.pick(&candidates, &selection("m"), &p, now).unwrap().id.clone())
+            .collect();
+        // Each provider's members sorted by id; the mixed cursor visits every slot.
+        assert_eq!(picks, ["a", "b", "c", "a", "b", "c"]);
     }
 
     #[test]
